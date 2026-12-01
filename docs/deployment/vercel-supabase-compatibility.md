@@ -41,7 +41,11 @@ The migration history contains SQLite-only syntax and assumptions. Examples incl
 
 The current entry point binds an HTTP listener and starts long-lived timers/workers. A Vercel Function is not a persistent daemon and cannot reliably host those schedulers or background loops.
 
-**Required change:** split the HTTP request handler from process bootstrap. Implement a Vercel-compatible handler only for request/response work. Move scheduled probes, catalog synchronization, backups, retention, and cleanup into a durable worker or external scheduled jobs with distributed locking and idempotency. Ensure no job is started per serverless invocation.
+**Live deployment evidence:** deployment `dpl_m8voMdmnSKEvqY5BEvTiMviQsYcG` reached Vercel's `READY` build state, but runtime requests failed. Runtime logs show the app initializes its SQLite database under `/app/server/data/freeapi.db`, starts background schedulers, then exits with `listen EACCES: permission denied :::80`. This is consistent with running the persistent `app.listen()` bootstrap inside a request-scoped function. The build's `READY` state therefore does not mean the application is healthy.
+
+The same runtime logs contain first-run setup codes. Treat these as sensitive operational data: restrict log access, do not copy codes into tickets or chat, and change setup-code logging before exposing a working public deployment. The current failed listener means these log lines do not prove that account setup was successfully completed.
+
+**Required change:** split the HTTP request handler from process bootstrap. Implement a Vercel-compatible handler only for request/response work. Move scheduled probes, catalog synchronization, backups, retention, and cleanup into a durable worker or external scheduled jobs with distributed locking and idempotency. Ensure no job is started per serverless invocation. Do not try to solve this by changing the port: a request handler must export/return a response rather than bind a listening socket.
 
 ### 4. Durable state and encryption
 
@@ -122,4 +126,5 @@ References:
 - Documentation only.
 - No Supabase DDL, DML, RLS, auth, storage, or environment-variable changes.
 - No Vercel deployment settings or production traffic changes.
+- The latest Vercel build was inspected: build state is READY, but runtime requests exit with a port-binding error; see the live deployment evidence above.
 - No SQLite data or encryption keys were read or copied.
